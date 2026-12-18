@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>회의실 일정</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* 레이아웃: 위에 현재 상태, 가운데 일간·월간 보기, 오른쪽에 등록 폼 */
+:root{
+  --bg:#f5f6f8;--surface:#ffffff;--ink:#18212f;--muted:#5b6676;--line:#dde1e8;
+  --btn:#1b2635;--on-btn:#ffffff;--field:#f9fafb;
+  --r1:#12766f;--r1-bg:#dcf0ee;--r2:#5a4bb5;--r2-bg:#e7e4f7;
+  --ok:#1b7f4b;--ok-bg:#dff3e7;--warn:#9a5a00;--warn-bg:#fdf0d5;--crit:#b3261e;--crit-bg:#fbe4e2;--nb:#b0356a;--nb-bg:#f9e1ec;
+  --font:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f141b;--surface:#171e28;--ink:#e8ecf2;--muted:#9ba6b6;--line:#2a3342;
+    --btn:#e8ecf2;--on-btn:#10151c;--field:#121821;
+    --r1:#4cc3b8;--r1-bg:#16403d;--r2:#a89cf2;--r2-bg:#2b2759;
+    --ok:#5fd08f;--ok-bg:#17382a;--warn:#f0b254;--warn-bg:#3d2d10;--crit:#ff8a80;--crit-bg:#45201d;--nb:#f08db8;--nb-bg:#47202f;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f141b;--surface:#171e28;--ink:#e8ecf2;--muted:#9ba6b6;--line:#2a3342;
+  --btn:#e8ecf2;--on-btn:#10151c;--field:#121821;
+  --r1:#4cc3b8;--r1-bg:#16403d;--r2:#a89cf2;--r2-bg:#2b2759;
+  --ok:#5fd08f;--ok-bg:#17382a;--warn:#f0b254;--warn-bg:#3d2d10;--crit:#ff8a80;--crit-bg:#45201d;--nb:#f08db8;--nb-bg:#47202f;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:400 14px/1.5 var(--font);-webkit-text-size-adjust:100%}
+h1,h2,h3{margin:0;text-wrap:balance}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--r1);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:1180px;margin:0 auto;padding:20px 16px 48px}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:16px}
+.top h1{font-size:24px;font-weight:700;letter-spacing:-.01em}
+.top p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.top .ctas{display:flex;gap:8px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:500;min-height:38px}
+.btn:hover{border-color:var(--muted)}
+.btn.pri{background:var(--btn);color:var(--on-btn);border-color:var(--btn)}
+.btn.sm{padding:4px 10px;min-height:30px;font-size:13px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.banner{display:none;margin:0 0 14px;padding:10px 14px;border-radius:8px;background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn)}
+.banner.show{display:block}
+</style>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>회의실 일정</h1>
+      <p id="today-line"></p>
+    </div>
+    <div class="ctas">
+      <button class="btn" type="button" id="go-month">월간 달력 보기</button>
+      <button class="btn pri" type="button" id="go-form">회의실·노트북 등록</button>
+    </div>
+  </header>
+  <div class="banner" id="banner" role="status"></div>
+  <section id="status" class="status" aria-label="지금 회의실 상태"></section>
+  <div class="grid">
+    <main>
+      <section class="card" aria-label="일정 보기">
+        <div class="viewtabs" role="tablist" aria-label="보기 방식">
+          <button type="button" role="tab" id="tab-day" class="vt" aria-selected="true">일간 시간표</button>
+          <button type="button" role="tab" id="tab-month" class="vt" aria-selected="false">월간 달력</button>
+        </div>
+        <div class="datebar">
+          <div class="navs">
+            <button class="btn sm" type="button" id="prev" aria-label="이전">‹</button>
+            <button class="btn sm" type="button" id="today">오늘</button>
+            <button class="btn sm" type="button" id="next" aria-label="다음">›</button>
+          </div>
+          <h2 id="day-title"></h2>
+          <label class="pick"><span class="sr">날짜 선택</span><input type="date" id="pick-date"></label>
+        </div>
+        <div class="week" id="week" aria-label="이번 주"></div>
+        <div id="timeline" class="timeline"></div>
+        <div id="month" class="month" hidden></div>
+        <p class="dragnote" id="dragnote"></p>
+      </section>
+      <section class="card" aria-label="선택한 날의 일정 목록">
+        <h2 class="sec" id="list-title">이날의 일정</h2>
+        <div id="list"></div>
+      </section>
+    </main>
+    <aside id="form-col">
+      <section class="card form-card" id="form-card" aria-label="회의실 등록">
+        <h2 class="sec" id="form-title">회의실·노트북 등록</h2>
+        <form id="bk-form" novalidate>
+          <fieldset class="seg">
+            <legend>회의실 선택</legend>
+            <label><input type="radio" name="room" value="1" checked><span class="s1">1회의실</span></label>
+            <label><input type="radio" name="room" value="2"><span class="s2">2회의실</span></label>
+          </fieldset>
+          <fieldset class="seg use">
+            <legend>사용 방식</legend>
+            <label><input type="radio" name="use" value="room" checked><span>회의실만</span></label>
+            <label><input type="radio" name="use" value="both"><span>회의실+노트북</span></label>
+            <label><input type="radio" name="use" value="nb"><span>노트북만</span></label>
+          </fieldset>
+          <p class="hint" id="use-hint"></p>
+          <div class="fld"><label for="f-date">날짜</label><input id="f-date" type="date" required></div>
+          <div class="row2">
+            <div class="fld"><label for="f-start">시작</label><input id="f-start" type="time" step="900" required></div>
+            <div class="fld"><label for="f-end">종료</label><input id="f-end" type="time" step="900" required></div>
+          </div>
+          <div class="fld"><label for="f-team">사용 팀</label><input id="f-team" type="text" maxlength="40" placeholder="예: 교육운영팀" autocomplete="off"></div>
+          <div class="fld"><label for="f-purpose">사용 목적</label><input id="f-purpose" type="text" maxlength="80" placeholder="예: 사업발표 준비" autocomplete="off" required></div>
+          <div class="fld"><label for="f-attendees">참여자</label><input id="f-attendees" type="text" maxlength="120" placeholder="예: 주이슬, 김하경, 조윤희" autocomplete="off"></div>
+          <div class="fld"><label for="f-by">등록자 이름 (기록용)</label><input id="f-by" type="text" maxlength="20" placeholder="예: 김건호" autocomplete="off"></div>
+          <label class="chk"><input type="checkbox" id="f-slack" checked><span id="f-slack-label">등록하면 슬랙 공지문을 바로 복사</span></label>
+          <p class="hint" id="slack-hint"></p>
+          <div class="preview-wrap">
+            <div class="mini">공지문 미리보기</div>
+            <pre id="preview" class="preview"></pre>
+          </div>
+          <p class="msg" id="form-msg" role="alert"></p>
+          <div class="actions">
+            <button class="btn pri" type="submit" id="submit">등록하기</button>
+            <button class="btn" type="button" id="cancel-edit" hidden>수정 취소</button>
+          </div>
+        </form>
+      </section>
+      <section class="card notice" id="notice" hidden aria-label="슬랙 공지문">
+        <h2 class="sec">슬랙에 공지하기</h2>
+        <p class="hint" id="notice-help"></p>
+        <label class="sr" for="notice-text">공지문</label>
+        <textarea id="notice-text" rows="6" readonly></textarea>
+        <div class="actions">
+          <button class="btn pri sm" type="button" id="notice-send">슬랙으로 보내기</button>
+          <button class="btn sm" type="button" id="notice-copy">복사</button>
+          <a class="btn sm linkbtn" id="notice-open" href="https://estatehrd.slack.com/archives/C0A18V8MCV9" target="_blank" rel="noopener">슬랙 열기</a>
+          <button class="btn sm" type="button" id="notice-done">올렸어요</button>
+          <button class="btn sm" type="button" id="notice-close">닫기</button>
+        </div>
+        <p class="msg" id="notice-msg" role="status"></p>
+      </section>
+    </aside>
+  </div>
+</div>
+<div class="toast" id="toast" hidden role="status"><span id="toast-text"></span><button class="btn sm" type="button" id="toast-act" hidden>변경 공지문 복사</button><button class="btn sm" type="button" id="toast-x">닫기</button></div>
+<div class="modal" id="detail" hidden role="dialog" aria-modal="true" aria-labelledby="detail-title">
+  <div class="dlg" id="dlg"></div>
+</div>
+<div class="modal" id="lock" hidden role="dialog" aria-modal="true" aria-labelledby="lock-title">
+  <form class="dlg" id="lock-form">
+    <div class="dh"><h2 id="lock-title">사내 비밀번호</h2></div>
+    <p class="hint">회의실 일정을 보려면 비밀번호가 필요합니다.</p>
+    <div class="fld"><label for="lock-pass">비밀번호</label><input id="lock-pass" type="password" autocomplete="off"></div>
+    <p class="msg err" id="lock-msg" role="alert"></p>
+    <div class="actions"><button class="btn pri" type="submit">확인</button></div>
+  </form>
+</div>
+
+<style>
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+@media (min-width:980px){.grid{grid-template-columns:minmax(0,1fr) 340px}#form-col{position:sticky;top:12px}}
+main{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}
+.sec{font-size:16px;font-weight:700;margin-bottom:12px}
+#form-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+
+/* 지금 상태 */
+.status{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.tile{background:var(--surface);border:1px solid var(--line);border-top-width:4px;border-radius:12px;padding:12px 14px;min-width:0}
+.tile.r1{border-top-color:var(--r1)}.tile.r2{border-top-color:var(--r2)}.tile.r0{border-top-color:var(--nb)}
+.tile .nm{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700;font-size:15px}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:500}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.use{background:var(--crit-bg);color:var(--crit)}
+.pill.free{background:var(--ok-bg);color:var(--ok)}
+.tile .dt{margin-top:6px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.tile .dt strong{color:var(--ink);font-weight:500}
+
+/* 보기 전환과 날짜 바 */
+.viewtabs{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px;background:var(--field);margin-bottom:12px}
+.vt{border:0;background:transparent;border-radius:7px;padding:6px 14px;cursor:pointer;font-weight:500;color:var(--muted)}
+.vt[aria-selected="true"]{background:var(--btn);color:var(--on-btn)}
+.datebar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:12px}
+.navs{display:flex;gap:6px}
+.datebar h2{font-size:18px;font-weight:700;flex:1 1 160px}
+.pick input{border:1px solid var(--line);background:var(--field);border-radius:8px;padding:5px 8px;min-height:30px}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:14px}
+.wd{border:1px solid var(--line);background:var(--field);border-radius:8px;padding:6px 2px;text-align:center;cursor:pointer;line-height:1.25}
+.wd .w{font-size:11px;color:var(--muted)}
+.wd .n{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.wd .c{font-size:11px;color:var(--muted);min-height:15px;font-variant-numeric:tabular-nums}
+.wd.today .n{color:var(--r1)}
+.wd.sel{background:var(--btn);border-color:var(--btn)}
+.wd.sel .w,.wd.sel .n,.wd.sel .c{color:var(--on-btn)}
+
+/* 일간 시간표 */
+.timeline{overflow-x:auto}
+.tl-heads,.tl-body{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1fr);min-width:300px}
+.rh{font-weight:700;padding:4px 8px;font-size:13px;border-bottom:3px solid var(--line)}
+.rh.r1{border-color:var(--r1);color:var(--r1)}.rh.r2{border-color:var(--r2);color:var(--r2)}.rh.r0{border-color:var(--nb);color:var(--nb)}
+.tl-body{position:relative;padding:9px 0}
+.axis{position:relative}
+.axis span{position:absolute;left:0;transform:translateY(-50%);font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.col{position:relative;border-left:1px solid var(--line);background-image:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px 56px)}
+.blk{position:absolute;left:4px;right:4px;border-left:4px solid;border-radius:6px;padding:3px 7px;font-size:12px;line-height:1.35;overflow:hidden}
+.blk.r1{background:var(--r1-bg);border-color:var(--r1)}.blk.r2{background:var(--r2-bg);border-color:var(--r2)}.blk.r0{background:var(--nb-bg);border-color:var(--nb)}
+.blk .bt{font-weight:700;font-variant-numeric:tabular-nums}
+.blk .bn{overflow-wrap:anywhere}
+.nowline{position:absolute;left:44px;right:0;border-top:2px solid var(--crit);pointer-events:none}
+.nowline::before{content:"";position:absolute;left:-4px;top:-5px;width:8px;height:8px;border-radius:50%;background:var(--crit)}
+.empty{color:var(--muted);padding:14px 4px;text-align:center}
+
+/* 월간 달력 */
+.mh,.mg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.mh div{text-align:center;font-size:12px;font-weight:500;color:var(--muted);padding:4px 0}
+.mh div:first-child{color:var(--crit)}
+.mg{gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.mc{background:var(--surface);min-height:92px;padding:5px 5px 6px;text-align:left;border:0;cursor:pointer;display:flex;flex-direction:column;gap:3px;min-width:0}
+.mc:hover{background:var(--field)}
+.mc.out{background:var(--field);color:var(--muted)}
+.mc.sel{outline:2px solid var(--btn);outline-offset:-2px}
+.mc .dn{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%}
+.mc.today .dn{background:var(--btn);color:var(--on-btn)}
+.mc.sun .dn{color:var(--crit)}
+.mc.today.sun .dn{color:var(--on-btn)}
+.ch{display:flex;gap:4px;align-items:center;border-left:3px solid;border-radius:4px;padding:0 4px;font-size:11px;line-height:1.4;overflow:hidden;white-space:nowrap}
+.ch.r1{background:var(--r1-bg);border-color:var(--r1)}.ch.r2{background:var(--r2-bg);border-color:var(--r2)}.ch.r0{background:var(--nb-bg);border-color:var(--nb)}
+.ch b{font-variant-numeric:tabular-nums;font-weight:700}
+.ch span{overflow:hidden;text-overflow:ellipsis}
+.more{font-size:11px;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 2px 0;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.legend .l1 i{background:var(--r1)}.legend .l2 i{background:var(--r2)}.legend .l0 i{background:var(--nb)}.legend .lnb{display:inline-flex;align-items:center;gap:4px}
+@media (max-width:640px){
+  .mc{min-height:64px;padding:4px 3px}
+  .ch{padding:0;border-left-width:0;height:6px;width:100%;border-radius:3px}
+  .ch.r1{background:var(--r1)}.ch.r2{background:var(--r2)}.ch.r0{background:var(--nb)}
+  .ch .nbi{display:none}
+  .ch b,.ch span{display:none}
+}
+
+/* 목록 */
+.item{display:grid;grid-template-columns:4px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.item:first-child{border-top:0;padding-top:0}
+.item .bar{border-radius:2px}
+.item.r1 .bar{background:var(--r1)}.item.r2 .bar{background:var(--r2)}.item.r0 .bar{background:var(--nb)}
+.item .h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.item .tm{font-weight:700;font-variant-numeric:tabular-nums}
+.item .rm{font-size:12px;font-weight:700}
+.item.r1 .rm{color:var(--r1)}.item.r2 .rm{color:var(--r2)}.item.r0 .rm{color:var(--nb)}
+.item .what{margin-top:2px;overflow-wrap:anywhere}
+.item .meta{margin-top:4px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.tag{font-size:12px;border-radius:6px;padding:1px 8px;background:var(--field);border:1px solid var(--line);color:var(--muted)}
+.tag.ok{background:var(--ok-bg);border-color:transparent;color:var(--ok)}
+.tag.wait{background:var(--warn-bg);border-color:transparent;color:var(--warn)}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.btn.danger{color:var(--crit);border-color:var(--crit)}
+
+/* 폼 */
+.seg{border:0;padding:0;margin:0 0 12px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg.use{grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:6px}
+.seg legend{font-size:13px;font-weight:500;margin-bottom:6px;padding:0}
+.seg label{display:block;cursor:pointer}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg span{display:block;text-align:center;border:1px solid var(--line);background:var(--field);border-radius:8px;padding:8px 4px;font-weight:700;font-size:13px}
+.seg input:checked+.s1{background:var(--r1-bg);border-color:var(--r1);color:var(--r1)}
+.seg input:checked+.s2{background:var(--r2-bg);border-color:var(--r2);color:var(--r2)}
+.seg.use input:checked+span{background:var(--btn);border-color:var(--btn);color:var(--on-btn)}
+.seg.use label:last-of-type input:checked+span{background:var(--nb-bg);border-color:var(--nb);color:var(--nb)}
+.seg input:focus-visible+span{outline:2px solid var(--ink);outline-offset:2px}
+.fld{margin-bottom:12px;min-width:0}
+.fld label{display:block;font-size:13px;font-weight:500;margin-bottom:4px}
+.fld input,.notice textarea{width:100%;border:1px solid var(--line);background:var(--field);border-radius:8px;padding:8px 10px;min-height:38px}
+.notice textarea{resize:vertical;line-height:1.5;margin-bottom:10px}
+.steps{margin:0 0 12px;padding-left:20px;font-size:13px;color:var(--muted)}
+.steps li{margin-bottom:2px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chk{display:flex;gap:8px;align-items:flex-start;margin-bottom:8px;cursor:pointer}
+.chk input{margin-top:4px}
+.hint{margin:0 0 10px;font-size:12px;color:var(--muted)}
+.mini{font-size:12px;font-weight:500;color:var(--muted);margin-bottom:4px}
+.preview{margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere;font:400 13px/1.55 var(--font);background:var(--field);border:1px dashed var(--line);border-radius:8px;padding:10px 12px}
+.msg{min-height:0;margin:0 0 10px;font-size:13px}
+.msg.err{color:var(--crit)}.msg.ok{color:var(--ok)}.msg.warn{color:var(--warn)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.linkbtn{text-decoration:none;display:inline-flex;align-items:center;color:inherit}
+.blk,.item.clk{cursor:pointer}
+.blk{user-select:none;-webkit-user-select:none}
+.blk.dg{cursor:grab;touch-action:none}
+.blk.dragging{cursor:grabbing;z-index:20;box-shadow:0 8px 22px rgba(0,0,0,.28)}
+.ch{user-select:none;-webkit-user-select:none}
+.ch.dg{cursor:grab;touch-action:none}
+.ch.dragging{opacity:.35}
+.ch.ghost{position:fixed;z-index:70;pointer-events:none;width:150px;box-shadow:0 6px 18px rgba(0,0,0,.3);border-radius:4px}
+.mc.drop{background:var(--r1-bg);outline:2px dashed var(--r1);outline-offset:-2px}
+.dragnote{margin:10px 2px 0;font-size:12px;color:var(--muted)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:80;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;max-width:min(560px,calc(100% - 24px));background:var(--btn);color:var(--on-btn);border-radius:12px;padding:10px 14px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.toast.err{background:var(--crit);color:#fff}
+.toast .btn{background:transparent;color:inherit;border-color:currentColor}
+.blk:hover{filter:brightness(.97)}
+.item.clk:hover .what{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.ch{cursor:pointer}
+.modal{position:fixed;inset:0;background:rgba(10,15,25,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.dlg{background:var(--surface);border:1px solid var(--line);border-top:6px solid var(--line);border-radius:14px;max-width:420px;width:100%;padding:18px;max-height:90vh;overflow:auto}
+.dlg.r1{border-top-color:var(--r1)}.dlg.r2{border-top-color:var(--r2)}.dlg.r0{border-top-color:var(--nb)}
+.dlg .dh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.dlg .dh h2{font-size:16px;font-weight:700}
+.dlg .big{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;margin-bottom:2px}
+.dlg .what{overflow-wrap:anywhere}
+.dlg .meta{margin-top:6px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.dlg .note{margin:12px 0 0;font-size:12px;color:var(--muted)}
+.dlg .acts{margin-top:14px}
+.nbi{width:13px;height:13px;flex:none;vertical-align:-2px}
+.rh .nbi{margin-right:4px}
+.nmt{display:inline-flex;align-items:center;gap:6px}
+.blk .nbi.on-blk{position:absolute;right:5px;top:4px;color:var(--nb)}
+.tag.nb{background:var(--nb-bg);border-color:transparent;color:var(--nb);display:inline-flex;align-items:center;gap:4px}
+.dlg .meta .nbi{color:var(--nb)}
+.ch .nbi{color:var(--nb)}
+#use-hint:empty{display:none}
+.blk.nbo{background:var(--nb-bg);left:58%}
+.blk.lane{right:44%}
+.ch.nbo{background:var(--nb-bg)}
+.dt.nbl{display:flex;align-items:center;gap:5px;margin-top:2px}
+.dt.nbl .nbi{color:var(--nb)}
+@media (max-width:640px){.ch.nbo{background:var(--nb)}}
+[hidden]{display:none!important}
+@media (max-width:520px){.status{gap:8px}.tile{padding:10px}.tile .nm{flex-direction:column;align-items:flex-start;gap:4px}}
+</style>
+
+<script>
+(function(){
+'use strict';
+var HR=56;
+var DOW=['일','월','화','수','목','금','토'];
+var ROOM={1:'1회의실',2:'2회의실'};
+var state={date:null,view:'day',monthStart:null,bookings:[],loaded:false,db:false,cfg:{slack:false,needPass:false},
+  editingId:null,noticeId:null,noticeChange:false,cancelAsk:null,busy:false,detailNotifyCancel:false,timer:null};
+
+function $(s){return document.querySelector(s)}
+function h(tag,attrs){
+  var e=document.createElement(tag);
+  if(attrs){for(var k in attrs){var v=attrs[k];if(v==null||v===false)continue;
+    if(k==='class')e.className=v;
+    else if(k==='text')e.textContent=v;
+    else if(k==='style')Object.assign(e.style,v);
+    else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),v);
+    else e.setAttribute(k,v===true?'':v);}}
+  for(var i=2;i<arguments.length;i++){var c=arguments[i];if(c==null||c===false)continue;
+    if(Array.isArray(c)){c.forEach(function(x){if(x!=null)e.append(x.nodeType?x:document.createTextNode(String(x)))})}
+    else e.append(c.nodeType?c:document.createTextNode(String(c)));}
+  return e;
+}
+function pad(n){return String(n).padStart(2,'0')}
+function fmt(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function parse(s){var p=s.split('-').map(Number);return new Date(p[0],p[1]-1,p[2])}
+function addDays(s,n){var d=parse(s);d.setDate(d.getDate()+n);return fmt(d)}
+function monthFirst(s){var d=parse(s);return fmt(new Date(d.getFullYear(),d.getMonth(),1))}
+function addMonths(s,n){var d=parse(s);return fmt(new Date(d.getFullYear(),d.getMonth()+n,1))}
+function todayStr(){return fmt(new Date())}
+function md(s){var d=parse(s);return (d.getMonth()+1)+'/'+d.getDate()+'('+DOW[d.getDay()]+')'}
+function longDate(s){var d=parse(s);return d.getFullYear()+'년 '+(d.getMonth()+1)+'월 '+d.getDate()+'일 ('+DOW[d.getDay()]+')'}
+function shortDate(s){var d=parse(s);return (d.getMonth()+1)+'월 '+d.getDate()+'일 ('+DOW[d.getDay()]+')'}
+function toMin(t){var p=t.split(':').map(Number);return p[0]*60+p[1]}
+function nowMin(){var n=new Date();return n.getHours()*60+n.getMinutes()}
+function newId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+function label(b){return b.team?(b.team+' · '+b.purpose):b.purpose}
+function nbIcon(cls){
+  var ns='http://www.w3.org/2000/svg';
+  var s=document.createElementNS(ns,'svg');
+  s.setAttribute('viewBox','0 0 24 24');s.setAttribute('class','nbi'+(cls?' '+cls:''));s.setAttribute('aria-hidden','true');
+  s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','2');
+  s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');
+  var r=document.createElementNS(ns,'rect');
+  r.setAttribute('x','4');r.setAttribute('y','5');r.setAttribute('width','16');r.setAttribute('height','11');r.setAttribute('rx','1.5');
+  var l=document.createElementNS(ns,'path');l.setAttribute('d','M2 19h20');
+  s.appendChild(r);s.appendChild(l);
+  return s;
+}
+function eulro(w){
+  var c=w.charCodeAt(w.length-1);
+  if(c>=0xAC00&&c<=0xD7A3){var t=(c-0xAC00)%28;return (t===0||t===8)?'로':'으로'}
+  return '(으)로';
+}
+
+/* ---------- 공지문 ---------- */
+function dayWord(date){
+  var t=todayStr();
+  if(date===t)return '금일';
+  if(date===addDays(t,1))return '내일 '+md(date);
+  return md(date);
+}
+function buildNotice(b,change){
+  var rn=b.nbOnly?ROOM[b.room]+' 노트북':ROOM[b.room]+(b.notebook?' 및 노트북':'');
+  var title='['+rn+' 사용 공지]'+(change?' (일정 변경)':'');
+  var who=b.team?b.team+' ':'';
+  var body=dayWord(b.date)+' '+who+b.start+'~'+b.end+' '+b.purpose+eulro(b.purpose)+' 인해 '+rn+' 사용 예정이오니 업무에 참고 부탁드립니다.';
+  var lines=[title,body];
+  if(b.attendees)lines.push('참여자: '+b.attendees);
+  return lines.join('\n');
+}
+
+/* ---------- 데이터 ---------- */
+function setBookings(list){state.bookings=list;state.loaded=true;renderAll();updatePreview()}
+function upsertLocal(id,doc){
+  var i=state.bookings.findIndex(function(b){return b.id===id});
+  var row=Object.assign({},doc,{id:id});
+  if(i<0)state.bookings=state.bookings.concat([row]);
+  else{state.bookings=state.bookings.slice();state.bookings[i]=row}
+  state.loaded=true;
+}
+function dayList(date){
+  return state.bookings.filter(function(b){return b.date===date})
+    .sort(function(a,b){return a.start.localeCompare(b.start)||a.room-b.room});
+}
+function overlaps(d,b){return toMin(d.start)<toMin(b.end)&&toMin(b.start)<toMin(d.end)}
+function findConflict(d,ignoreId){
+  if(d.nbOnly)return undefined;
+  return state.bookings.find(function(b){return b.id!==ignoreId&&!b.nbOnly&&b.date===d.date&&Number(b.room)===Number(d.room)&&overlaps(d,b)});
+}
+function nbConflict(d,ignoreId){
+  if(!d.notebook&&!d.nbOnly)return undefined;
+  return state.bookings.find(function(b){return b.id!==ignoreId&&(b.notebook||b.nbOnly)&&b.date===d.date&&Number(b.room)===Number(d.room)&&overlaps(d,b)});
+}
+function anyConflict(d,ignoreId){
+  var c=findConflict(d,ignoreId);
+  if(c)return {b:c,text:ROOM[d.room]+'은 그 시간에 이미 사용 예정입니다 ('+c.start+'~'+c.end+' '+label(c)+').'};
+  c=nbConflict(d,ignoreId);
+  if(c)return {b:c,text:ROOM[d.room]+' 노트북은 그 시간에 이미 사용 예정입니다 ('+c.start+'~'+c.end+' '+label(c)+').'};
+  return null;
+}
+function canManage(b){return true}
+function who(b){return b.createdBy?'등록 '+b.createdBy:''}
+function errText(e,fallback){return (e&&e.message)?e.message:fallback}
+
+/* 서버(Apps Script) 통신 */
+var PASS_KEY='mr_pass',NAME_KEY='mr_name';
+var API_URL='https://script.google.com/macros/s/AKfycbxfmeDEd8-uYVckLCUxWAG37mLEH3l4uSuYuG47hkyPaGcXmqrP8nlTqNFOw1rMEAWZ/exec';
+function store(k,v){try{if(v===undefined)return localStorage.getItem(k)||'';localStorage.setItem(k,v)}catch(e){return ''}}
+function api(action,payload){
+  return new Promise(function(resolve,reject){
+    if(!window.google||!google.script||!google.script.run){
+      fetch(API_URL,{method:'POST',credentials:'omit',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:action,payload:payload||{},pass:store(PASS_KEY)})})
+        .then(function(res){return res.json()})
+        .then(function(r){if(r&&r.ok)resolve(r.data);else reject({code:(r&&r.code)||'ERR',message:(r&&r.error)||'오류가 발생했습니다.'})})
+        .catch(function(e){reject({code:'FAIL',message:'서버에 연결하지 못했습니다. '+((e&&e.message)||'')})});
+      return;
+    }
+    google.script.run
+      .withSuccessHandler(function(r){if(r&&r.ok)resolve(r.data);else reject({code:(r&&r.code)||'ERR',message:(r&&r.error)||'오류가 발생했습니다.'})})
+      .withFailureHandler(function(e){reject({code:'FAIL',message:(e&&e.message)||String(e)})})
+      .rpc(action,payload||{},store(PASS_KEY));
+  });
+}
+async function refetch(){
+  if(!state.db||state.busy||state.dragging)return;
+  try{var r=await api('list');state.cfg=r.config||state.cfg;setBookings(r.bookings)}catch(e){}
+}
+function syncSlackUI(){
+  var on=state.cfg.slack,ed=!!state.editingId;
+  $('#f-slack-label').textContent=on?(ed?'저장하면 슬랙 전체공지방에 변경 공지':'등록하면 슬랙 전체공지방에 자동 공지'):(ed?'저장하면 변경 공지문을 바로 복사':'등록하면 슬랙 공지문을 바로 복사');
+  $('#slack-hint').textContent=on?'공지는 관리자가 연결한 봇 이름으로 #에스테이트-전체공지방에 자동으로 올라갑니다. 개인 슬랙 계정으로 올라가지 않습니다.':'슬랙 자동 공지가 아직 연결되지 않았습니다. 등록 후 나오는 공지문을 복사해 #에스테이트-전체공지방에 붙여 넣어 주세요.';
+}
+
+/* ---------- 화면 ---------- */
+function renderStatus(){
+  var box=$('#status');box.textContent='';
+  var t=todayStr(),nm=nowMin();
+  function pick(list){
+    list=list.slice().sort(function(a,b){return a.start.localeCompare(b.start)});
+    return {cur:list.find(function(b){return toMin(b.start)<=nm&&nm<toMin(b.end)}),next:list.find(function(b){return toMin(b.start)>nm})};
+  }
+  [1,2].forEach(function(r){
+    var all=state.bookings.filter(function(b){return b.date===t&&Number(b.room)===r});
+    var rm=pick(all.filter(function(b){return !b.nbOnly}));
+    var nb=pick(all.filter(function(b){return b.notebook||b.nbOnly}));
+    var line;
+    if(rm.cur)line=h('div',{class:'dt'},h('strong',{text:rm.cur.start+'~'+rm.cur.end}),' '+label(rm.cur));
+    else if(rm.next)line=h('div',{class:'dt'},'다음 일정 ',h('strong',{text:rm.next.start+'~'+rm.next.end}),' '+label(rm.next));
+    else line=h('div',{class:'dt',text:state.loaded?'오늘 남은 일정이 없습니다.':'불러오는 중입니다.'});
+    var nbLine=h('div',{class:'dt nbl'},nbIcon(),'노트북 ',
+      nb.cur?h('strong',{text:'사용 중 '+nb.cur.start+'~'+nb.cur.end}):nb.next?('다음 '+nb.next.start+'~'+nb.next.end):'비어 있음');
+    box.append(h('div',{class:'tile r'+r},
+      h('div',{class:'nm'},h('span',{text:ROOM[r]}),h('span',{class:'pill '+(rm.cur?'use':'free'),text:rm.cur?'사용 중':'비어 있음'})),
+      line,nbLine));
+  });
+}
+function renderWeek(){
+  var box=$('#week');box.textContent='';
+  var d=parse(state.date),off=(d.getDay()+6)%7,mon=addDays(state.date,-off),t=todayStr();
+  for(var i=0;i<7;i++){
+    (function(ds){
+      var dd=parse(ds),n=state.bookings.filter(function(b){return b.date===ds}).length;
+      box.append(h('button',{type:'button','aria-pressed':ds===state.date?'true':'false',
+        class:'wd'+(ds===state.date?' sel':'')+(ds===t?' today':''),'aria-label':longDate(ds)+(n?' 일정 '+n+'건':''),
+        onclick:function(){select(ds)}},
+        h('div',{class:'w',text:DOW[dd.getDay()]}),h('div',{class:'n',text:dd.getDate()}),h('div',{class:'c',text:n?n+'건':''})));
+    })(addDays(mon,i));
+  }
+}
+function renderTimeline(){
+  var box=$('#timeline');box.textContent='';
+  var list=dayList(state.date),base=8,end=19;
+  list.forEach(function(b){base=Math.min(base,Math.floor(toMin(b.start)/60));end=Math.max(end,Math.ceil(toMin(b.end)/60))});
+  var hours=end-base;
+  var heads=h('div',{class:'tl-heads'},h('div'),h('div',{class:'rh r1',text:ROOM[1]}),h('div',{class:'rh r2',text:ROOM[2]}));
+  var axis=h('div',{class:'axis',style:{height:hours*HR+'px'}});
+  for(var i=0;i<=hours;i++)axis.append(h('span',{style:{top:i*HR+'px'},text:pad(base+i)+':00'}));
+  var body=h('div',{class:'tl-body'},axis);
+  var ctx={colMap:{},base:base,end:end};
+  [1,2].forEach(function(r){
+    var col=h('div',{class:'col',style:{height:hours*HR+'px'}});
+    ctx.colMap[r]=col;
+    var inRoom=list.filter(function(b){return Number(b.room)===r});
+    var share=inRoom.some(function(b){return b.nbOnly});
+    inRoom.forEach(function(b){
+      var top=(toMin(b.start)-base*60)/60*HR,hg=Math.max((toMin(b.end)-toMin(b.start))/60*HR-2,24);
+      var nbNote=b.nbOnly?' (노트북만 사용)':b.notebook?' (노트북 함께 사용)':'';
+      var blk=h('div',{class:'blk r'+r+(b.nbOnly?' nbo':share?' lane':'')+(canManage(b)&&state.db?' dg':''),style:{top:top+'px',height:hg+'px'},title:b.start+'~'+b.end+' '+label(b)+nbNote,role:'button',tabindex:'0',
+        'aria-label':ROOM[r]+' '+b.start+'~'+b.end+' '+label(b)+nbNote+' 자세히 보기',
+        onkeydown:function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();openDetail(b.id)}}},
+        h('div',{class:'bt',text:b.start+'~'+b.end}),h('div',{class:'bn',text:label(b)}),(b.notebook||b.nbOnly)?nbIcon('on-blk'):null);
+      attachBlockDrag(blk,b,ctx);
+      col.append(blk);
+    });
+    body.append(col);
+  });
+  if(state.date===todayStr()){
+    var nm=nowMin();
+    if(nm>=base*60&&nm<=end*60)body.append(h('div',{class:'nowline',style:{top:(9+(nm-base*60)/60*HR)+'px'}}));
+  }
+  box.append(heads,body);
+  if(state.loaded&&!list.length)box.append(h('div',{class:'empty',text:'이날 등록된 일정이 없습니다.'}));
+}
+function renderMonth(){
+  var box=$('#month');box.textContent='';
+  var first=parse(state.monthStart),t=todayStr();
+  var gridStart=addDays(state.monthStart,-first.getDay());
+  var daysInMonth=new Date(first.getFullYear(),first.getMonth()+1,0).getDate();
+  var rows=Math.ceil((first.getDay()+daysInMonth)/7);
+  var head=h('div',{class:'mh'});DOW.forEach(function(w){head.append(h('div',{text:w}))});
+  var grid=h('div',{class:'mg'});
+  var byDate={};
+  state.bookings.forEach(function(b){(byDate[b.date]=byDate[b.date]||[]).push(b)});
+  for(var i=0;i<rows*7;i++){
+    (function(ds){
+      var dd=parse(ds),list=(byDate[ds]||[]).slice().sort(function(a,b){return a.start.localeCompare(b.start)||a.room-b.room});
+      var cell=h('button',{type:'button',class:'mc'+(dd.getMonth()!==first.getMonth()?' out':'')+(ds===state.date?' sel':'')+(ds===t?' today':'')+(dd.getDay()===0?' sun':''),
+        'data-date':ds,'aria-label':longDate(ds)+(list.length?' 일정 '+list.length+'건':' 일정 없음'),
+        onclick:function(){select(ds)}},
+        h('span',{class:'dn',text:dd.getDate()}));
+      list.slice(0,3).forEach(function(b){
+        var chip=h('div',{class:'ch r'+b.room+(b.nbOnly?' nbo':'')+(canManage(b)&&state.db?' dg':''),title:ROOM[b.room]+' '+b.start+'~'+b.end+' '+label(b)+(b.nbOnly?' (노트북만 사용)':b.notebook?' (노트북 함께 사용)':''),
+          onclick:function(e){e.stopPropagation()}},h('b',{text:b.start}),(b.notebook||b.nbOnly)?nbIcon():null,h('span',{text:b.purpose}));
+        attachChipDrag(chip,b,ds);
+        cell.append(chip);
+      });
+      if(list.length>3)cell.append(h('div',{class:'more',text:'+'+(list.length-3)+'건'}));
+      grid.append(cell);
+    })(addDays(gridStart,i));
+  }
+  var legend=h('div',{class:'legend'},h('span',{class:'l1'},h('i'),ROOM[1]),h('span',{class:'l2'},h('i'),ROOM[2]),h('span',{class:'l0'},h('i'),'노트북만 사용'),h('span',{class:'lnb'},nbIcon(),'노트북 포함'),h('span',{text:'날짜를 누르면 아래에 그날의 일정이 나옵니다.'}));
+  box.append(head,grid,legend);
+}
+function renderList(){
+  var box=$('#list');box.textContent='';
+  $('#list-title').textContent=shortDate(state.date)+(state.date===todayStr()?' · 오늘':'')+' 일정';
+  var list=dayList(state.date);
+  if(!list.length){box.append(h('div',{class:'empty',text:state.loaded?'등록된 일정이 없습니다.':'불러오는 중입니다.'}));return}
+  list.forEach(function(b){
+    var tags=h('div',{class:'tags'});
+    if(b.notebook||b.nbOnly)tags.append(h('span',{class:'tag nb'},nbIcon(),b.nbOnly?'노트북만 사용':'노트북 함께 사용'));
+    var sent=b.slack&&b.slack.status==='sent';
+    tags.append(h('span',{class:'tag '+(sent?'ok':'wait'),text:sent?'슬랙 공지 완료':'슬랙 공지 전'}));
+    var acts=h('div',{class:'acts'});
+    acts.append(h('button',{class:'btn sm',type:'button',onclick:function(){openNotice(b.id)}},sent?'공지문 보기':(state.cfg.slack?'공지 보내기':'공지문 복사')));
+    if(canManage(b)){
+      acts.append(h('button',{class:'btn sm',type:'button',onclick:function(){startEdit(b.id)}},'수정'));
+      acts.append(h('button',{class:'btn sm danger',type:'button',onclick:function(){openDetail(b.id);state.detailDel=true;state.detailNotifyCancel=!!(b.slack&&b.slack.status==='sent');renderDetail()}},'삭제'));
+    }
+    box.append(h('article',{class:'item clk r'+b.room,onclick:function(e){if(e.target.closest('button'))return;openDetail(b.id)}},h('div',{class:'bar'}),
+      h('div',null,
+        h('div',{class:'h'},h('span',{class:'tm',text:b.start+'~'+b.end}),h('span',{class:'rm',text:ROOM[b.room]+(b.nbOnly?' 노트북':'')})),
+        h('div',{class:'what',text:label(b)}),
+        b.attendees?h('div',{class:'meta',text:'참여자 '+b.attendees}):null,
+        who(b)?h('div',{class:'meta',text:who(b)}):null,
+        tags,acts)));
+  });
+}
+function renderView(){
+  var month=state.view==='month';
+  $('#tab-day').setAttribute('aria-selected',month?'false':'true');
+  $('#tab-month').setAttribute('aria-selected',month?'true':'false');
+  $('#week').hidden=month;$('#timeline').hidden=month;$('#month').hidden=!month;
+  $('#go-month').textContent=month?'일간 시간표 보기':'월간 달력 보기';
+  $('#dragnote').textContent=month?'일정을 끌어 다른 날짜로 옮길 수 있습니다. 누르면 상세·수정·삭제가 열립니다.':'일정을 끌어 시간이나 회의실을 옮길 수 있습니다. 누르면 상세·수정·삭제가 열립니다.';
+  $('#prev').setAttribute('aria-label',month?'이전 달':'이전 날');
+  $('#next').setAttribute('aria-label',month?'다음 달':'다음 날');
+  var pk=$('#pick-date');if(pk.value!==state.date)pk.value=state.date;
+  if(month){
+    var m=parse(state.monthStart);
+    $('#day-title').textContent=m.getFullYear()+'년 '+(m.getMonth()+1)+'월';
+    renderMonth();
+  }else{
+    $('#day-title').textContent=longDate(state.date)+(state.date===todayStr()?' · 오늘':'');
+    renderWeek();renderTimeline();
+  }
+}
+function renderAll(){
+  if(state.dragging){state.dirty=true;return}
+  $('#today-line').textContent='오늘 '+longDate(todayStr())+' · 등록한 일정은 모든 직원에게 바로 보입니다.';
+  renderStatus();renderView();renderList();
+  if(state.detailId)renderDetail();
+}
+
+/* ---------- 일정 상세: 수정·회의실 옮기기·삭제 ---------- */
+function openDetail(id){
+  state.detailId=id;state.detailDel=false;state.detailMsg=null;state.detailMoved=false;
+  renderDetail();
+  var m=$('#detail');m.hidden=false;
+  var first=m.querySelector('button');if(first)first.focus();
+}
+function closeDetail(){state.detailId=null;$('#detail').hidden=true}
+function renderDetail(){
+  var id=state.detailId;if(!id)return;
+  var b=state.bookings.find(function(x){return x.id===id});
+  if(!b){closeDetail();return}
+  var box=$('#dlg');box.textContent='';box.className='dlg r'+b.room;
+  var manage=canManage(b),other=Number(b.room)===1?2:1,sent=b.slack&&b.slack.status==='sent';
+  var msg=state.detailMsg;
+  var cancelBox=(state.detailDel&&state.cfg.slack)?((b.slack&&b.slack.ts)?h('p',{class:'note',style:{marginTop:'12px'},text:'삭제하면 슬랙 전체공지방의 공지도 함께 지워집니다.'}):h('label',{class:'chk',style:{marginTop:'12px'}},
+    h('input',{type:'checkbox',checked:state.detailNotifyCancel?true:null,onchange:function(e){state.detailNotifyCancel=e.target.checked}}),
+    h('span',{text:'슬랙 전체공지방에 취소 알림도 올리기'}))):null;
+  var acts=h('div',{class:'acts'});
+  acts.append(h('button',{class:'btn sm',type:'button',onclick:function(){closeDetail();if(state.detailMoved)notifyChange(id);else openNotice(id)}},state.detailMoved?(state.cfg.slack?'슬랙에 변경 알리기':'변경 공지문 복사'):'공지문 보기'));
+  if(manage){
+    acts.append(h('button',{class:'btn sm',type:'button',onclick:function(){closeDetail();startEdit(id)}},'수정'));
+    acts.append(h('button',{class:'btn sm',type:'button',onclick:function(){moveRoom(id)}},ROOM[other]+(b.nbOnly?' 노트북으로':'로')+' 옮기기'));
+    if(state.detailDel){
+      acts.append(h('button',{class:'btn sm danger',type:'button',onclick:function(){deleteFromDetail(id)}},'정말 삭제'));
+      acts.append(h('button',{class:'btn sm',type:'button',onclick:function(){state.detailDel=false;renderDetail()}},'유지'));
+    }else acts.append(h('button',{class:'btn sm danger',type:'button',onclick:function(){state.detailDel=true;state.detailNotifyCancel=!!(b.slack&&b.slack.status==='sent');state.detailMsg=null;renderDetail()}},'삭제'));
+  }
+  [
+    h('div',{class:'dh'},h('h2',{id:'detail-title',text:ROOM[b.room]+(b.nbOnly?' 노트북':'')+' · '+shortDate(b.date)}),h('button',{class:'btn sm',type:'button',onclick:closeDetail},'닫기')),
+    h('div',{class:'big',text:b.start+'~'+b.end}),
+    h('div',{class:'what',text:label(b)}),
+    b.attendees?h('div',{class:'meta',text:'참여자 '+b.attendees}):null,
+    (b.notebook||b.nbOnly)?h('div',{class:'meta'},nbIcon(),b.nbOnly?' 노트북만 사용 (회의실은 사용하지 않음)':' 회의실과 함께 노트북 사용'):null,
+    who(b)?h('div',{class:'meta',text:who(b)}):null,
+    h('div',{class:'meta',text:sent?'슬랙 공지 완료':'슬랙 공지 전'}),
+    msg?h('p',{class:'msg '+msg.k,role:'status',text:msg.t,style:{marginTop:'10px',marginBottom:'0'}}):null,
+    cancelBox,
+    acts,
+    manage?null:h('p',{class:'note',text:'이 일정은 등록한 사람만 수정·삭제할 수 있습니다.'})
+  ].forEach(function(x){if(x)box.append(x)});
+}
+async function moveRoom(id){
+  var b=state.bookings.find(function(x){return x.id===id});if(!b||!state.db)return;
+  var other=Number(b.room)===1?2:1;
+  var cf=anyConflict(Object.assign({},b,{room:other}),id);
+  if(cf){state.detailMsg={t:cf.text,k:'err'};renderDetail();return}
+  state.busy=true;
+  try{
+    var row=await api('update',{id:id,changes:{room:other}});
+    upsertLocal(id,row);
+    state.detailMoved=true;state.detailDel=false;
+    if(row.slack&&row.slack.ts&&row.slack.status==='sent'){state.detailMoved=false;state.detailMsg={t:ROOM[other]+'로 옮겼습니다. 슬랙 공지도 바뀐 내용으로 고쳤습니다.',k:'ok'}}
+    else state.detailMsg={t:ROOM[other]+'로 옮겼습니다. 슬랙에 알리려면 아래 버튼을 눌러 주세요.',k:'ok'};
+    renderAll();
+  }catch(e){state.detailMsg={t:'옮기지 못했습니다. '+errText(e,''),k:'err'};renderDetail()}
+  state.busy=false;
+}
+async function deleteFromDetail(id){
+  var notify=!!state.cfg.slack&&!!state.detailNotifyCancel;
+  state.busy=true;
+  try{
+    var r=await api('remove',{id:id,notify:notify});
+    state.bookings=state.bookings.filter(function(b){return b.id!==id});
+    closeDetail();renderAll();
+    if(r.slack&&r.slack.action==='deleted')showToast('삭제하고 슬랙 공지도 지웠습니다.','ok');
+    else if(notify){
+      var sent=r.slack&&r.slack.result==='sent';
+      showToast(sent?'삭제하고 슬랙에 취소 알림을 올렸습니다.':'삭제했습니다. 슬랙 취소 알림은 보내지 못했습니다.',sent?'ok':'err');
+    }
+  }catch(e){state.detailMsg={t:'삭제하지 못했습니다. '+errText(e,''),k:'err'};state.detailDel=false;renderDetail()}
+  state.busy=false;
+}
+function select(ds){
+  state.date=ds;state.cancelAsk=null;
+  if(state.view==='month')state.monthStart=monthFirst(ds);
+  if(!state.editingId)$('#f-date').value=ds;
+  renderView();renderList();updatePreview();
+}
+function setView(v){
+  state.view=v;
+  if(v==='month')state.monthStart=monthFirst(state.date);
+  renderView();
+}
+function step(dir){
+  if(state.view==='month'){state.monthStart=addMonths(state.monthStart,dir);renderView()}
+  else select(addDays(state.date,dir));
+}
+function goToday(){
+  state.date=todayStr();state.monthStart=monthFirst(state.date);state.cancelAsk=null;
+  if(!state.editingId)$('#f-date').value=state.date;
+  renderView();renderList();updatePreview();
+}
+
+/* ---------- 끌어서 옮기기 ---------- */
+function fmtMin(m){return pad(Math.floor(m/60))+':'+pad(m%60)}
+var toastTimer=null;
+function showToast(text,kind,id){
+  var box=$('#toast');
+  $('#toast-text').textContent=text;
+  box.className='toast '+(kind||'');
+  var act=$('#toast-act');
+  act.hidden=!id;
+  act.textContent=state.cfg.slack?'슬랙에 변경 알리기':'변경 공지문 복사';
+  act.onclick=function(){box.hidden=true;notifyChange(id)};
+  box.hidden=false;
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){box.hidden=true},12000);
+}
+async function notifyChange(id){
+  var b=state.bookings.find(function(x){return x.id===id});if(!b)return;
+  if(!state.cfg.slack){openNotice(id,'변경된 내용으로 만든 공지문입니다.',buildNotice(b,true),true);return}
+  try{
+    var r=await api('notify',{id:id,change:true});
+    if(r.slack.result==='sent'){upsertLocal(id,r.booking);renderAll();showToast('슬랙 전체공지방에 변경 공지를 올렸습니다.','ok')}
+    else openNotice(id,(r.slack.message||'슬랙으로 보내지 못했습니다.')+' 공지문을 복사해 직접 올려 주세요.',buildNotice(b,true),true);
+  }catch(e){showToast('공지하지 못했습니다. '+errText(e,''),'err')}
+}
+async function applyMove(id,changes,okText){
+  var b=state.bookings.find(function(x){return x.id===id});if(!b||!state.db)return false;
+  var next=Object.assign({},b,changes);
+  var cf=anyConflict(next,id);
+  if(cf){showToast('옮기지 못했습니다. '+cf.text,'err');return false}
+  state.busy=true;
+  upsertLocal(id,Object.assign({},b,changes,{slack:{status:'none',at:''}}));renderAll();
+  try{var row=await api('update',{id:id,changes:changes});upsertLocal(id,row);renderAll()}
+  catch(e){upsertLocal(id,b);renderAll();state.busy=false;showToast('옮기지 못했습니다. '+errText(e,''),'err');return false}
+  state.busy=false;
+  showToast(okText,'ok',id);
+  return true;
+}
+function endDrag(){
+  state.dragging=false;
+  if(state.dirty){state.dirty=false;renderAll()}
+}
+function attachBlockDrag(el,b,ctx){
+  var can=canManage(b)&&!!state.db,sx=0,sy=0,pid=null,moved=false,target=null;
+  var s0=toMin(b.start),dur=toMin(b.end)-s0,room0=Number(b.room);
+  el.addEventListener('pointerdown',function(e){
+    if(e.button!==undefined&&e.button!==0)return;
+    sx=e.clientX;sy=e.clientY;pid=e.pointerId;moved=false;target=null;
+    try{el.setPointerCapture(pid)}catch(x){}
+  });
+  el.addEventListener('pointermove',function(e){
+    if(pid===null||e.pointerId!==pid)return;
+    var dx=e.clientX-sx,dy=e.clientY-sy;
+    if(!moved){
+      if(!can||Math.hypot(dx,dy)<6)return;
+      moved=true;state.dragging=true;el.classList.add('dragging');
+    }
+    var r1=ctx.colMap[1].getBoundingClientRect(),r2=ctx.colMap[2].getBoundingClientRect();
+    var room=e.clientX>=(r1.right+r2.left)/2?2:1;
+    var ns=s0+Math.round(dy/HR*4)*15;
+    ns=Math.min(Math.max(ns,ctx.base*60),ctx.end*60-dur);
+    target={room:room,start:ns};
+    var from=ctx.colMap[room0].getBoundingClientRect(),to=ctx.colMap[room].getBoundingClientRect();
+    el.style.transform='translate('+(to.left-from.left)+'px,'+((ns-s0)/60*HR)+'px)';
+    var bt=el.querySelector('.bt');if(bt)bt.textContent=fmtMin(ns)+'~'+fmtMin(ns+dur);
+  });
+  function finish(e,cancel){
+    if(pid===null||e.pointerId!==pid)return;
+    pid=null;
+    try{el.releasePointerCapture(e.pointerId)}catch(x){}
+    if(!moved){if(!cancel)openDetail(b.id);return}
+    el.classList.remove('dragging');el.style.transform='';
+    var bt=el.querySelector('.bt');if(bt)bt.textContent=b.start+'~'+b.end;
+    var t=target;target=null;
+    state.dragging=false;
+    if(!cancel&&t&&(t.room!==room0||t.start!==s0)){
+      var parts=[];
+      if(t.room!==room0)parts.push(ROOM[t.room]+'로');
+      if(t.start!==s0)parts.push(fmtMin(t.start)+'~'+fmtMin(t.start+dur)+'로');
+      applyMove(b.id,{room:t.room,start:fmtMin(t.start),end:fmtMin(t.start+dur)},parts.join(' ')+' 옮겼습니다.').then(endDrag);
+    }else endDrag();
+  }
+  el.addEventListener('pointerup',function(e){finish(e,false)});
+  el.addEventListener('pointercancel',function(e){finish(e,true)});
+}
+function attachChipDrag(chip,b,ds){
+  var can=canManage(b)&&!!state.db,sx=0,sy=0,pid=null,moved=false,ghost=null,hover=null;
+  function clearHover(){if(hover){hover.classList.remove('drop');hover=null}}
+  chip.addEventListener('pointerdown',function(e){
+    if(e.button!==undefined&&e.button!==0)return;
+    sx=e.clientX;sy=e.clientY;pid=e.pointerId;moved=false;
+    try{chip.setPointerCapture(pid)}catch(x){}
+  });
+  chip.addEventListener('pointermove',function(e){
+    if(pid===null||e.pointerId!==pid)return;
+    if(!moved){
+      if(!can||Math.hypot(e.clientX-sx,e.clientY-sy)<6)return;
+      moved=true;state.dragging=true;chip.classList.add('dragging');
+      ghost=chip.cloneNode(true);ghost.classList.add('ghost');ghost.classList.remove('dg','dragging');
+      document.body.append(ghost);
+    }
+    ghost.style.left=(e.clientX+10)+'px';ghost.style.top=(e.clientY+10)+'px';
+    var under=document.elementFromPoint(e.clientX,e.clientY);
+    var cell=under&&under.closest?under.closest('.mc'):null;
+    if(cell!==hover){clearHover();if(cell){cell.classList.add('drop');hover=cell}}
+  });
+  function finish(e,cancel){
+    if(pid===null||e.pointerId!==pid)return;
+    pid=null;
+    try{chip.releasePointerCapture(e.pointerId)}catch(x){}
+    if(!moved){if(!cancel){select(ds);openDetail(b.id)}return}
+    var date=hover?hover.getAttribute('data-date'):null;
+    clearHover();if(ghost){ghost.remove();ghost=null}
+    chip.classList.remove('dragging');
+    state.dragging=false;
+    if(!cancel&&date&&date!==b.date){
+      applyMove(b.id,{date:date},md(date)+'로 옮겼습니다.').then(endDrag);
+    }else endDrag();
+  }
+  chip.addEventListener('pointerup',function(e){finish(e,false)});
+  chip.addEventListener('pointercancel',function(e){finish(e,true)});
+}
+
+/* ---------- 폼 ---------- */
+function readForm(){
+  var room=document.querySelector('input[name=room]:checked').value;
+  room=Number(room);var use=document.querySelector('input[name=use]:checked').value;
+  return {room:room,nbOnly:use==='nb',date:$('#f-date').value,start:$('#f-start').value,end:$('#f-end').value,
+    team:$('#f-team').value.trim(),purpose:$('#f-purpose').value.trim(),attendees:$('#f-attendees').value.trim(),
+    notebook:use!=='room',createdBy:$('#f-by').value.trim()};
+}
+function validate(d){
+  if(!d.date)return '날짜를 선택해 주세요.';
+  if(!d.start||!d.end)return '시작과 종료 시간을 입력해 주세요.';
+  if(toMin(d.end)<=toMin(d.start))return '종료 시간은 시작 시간보다 늦어야 합니다.';
+  if(!d.purpose)return '사용 목적을 입력해 주세요.';
+  var c=anyConflict(d,state.editingId);
+  if(c)return c.text;
+  return '';
+}
+function updatePreview(){
+  var d=readForm();
+  var ok=d.date&&d.start&&d.end&&d.purpose;
+  $('#preview').textContent=ok?buildNotice(d,!!state.editingId):'날짜, 시간, 사용 목적을 입력하면 공지문이 여기에 표시됩니다.';
+  var msg=$('#form-msg'),auto=msg.dataset.auto==='1',note='';
+  if(d.date&&d.start&&d.end&&toMin(d.end)>toMin(d.start)){
+    var c=anyConflict(d,state.editingId);
+    if(c)note=c.text;
+  }
+  if(note){setMsg(msg,note,'warn');msg.dataset.auto='1'}
+  else if(auto)setMsg(msg,'','');
+}
+function syncUseUI(){
+  var use=document.querySelector('input[name=use]:checked').value,r=document.querySelector('input[name=room]:checked').value;
+  $('#use-hint').textContent=use==='nb'?ROOM[r]+' 노트북만 빌려 씁니다. 회의실은 다른 사람이 쓸 수 있습니다.':use==='both'?ROOM[r]+'을 쓰면서 그 방 노트북도 함께 씁니다.':'';
+}
+function setMsg(el,text,kind){delete el.dataset.auto;el.textContent=text;el.className='msg'+(kind?' '+kind:'')}
+function defaultTimes(date){
+  if(date===todayStr()){
+    var m=Math.ceil((nowMin()+1)/30)*30;
+    if(m<=21*60){return [pad(Math.floor(m/60))+':'+pad(m%60),pad(Math.floor((m+60)/60)%24)+':'+pad((m+60)%60)]}
+  }
+  return ['09:00','10:00'];
+}
+function resetForm(date){
+  state.editingId=null;
+  var t=defaultTimes(date);
+  $('#f-date').value=date;$('#f-start').value=t[0];$('#f-end').value=t[1];
+  ['#f-team','#f-purpose','#f-attendees'].forEach(function(s){$(s).value=''});
+  $('#f-by').value=store(NAME_KEY);
+  document.querySelector('input[name=use][value=room]').checked=true;$('#f-slack').checked=true;syncUseUI();
+  $('#form-title').textContent='회의실·노트북 등록';$('#submit').textContent='등록하기';$('#cancel-edit').hidden=true;
+  syncSlackUI();
+  updatePreview();
+}
+function startEdit(id){
+  var b=state.bookings.find(function(x){return x.id===id});if(!b)return;
+  state.editingId=id;
+  document.querySelector('input[name=room][value="'+b.room+'"]').checked=true;
+  $('#f-date').value=b.date;$('#f-start').value=b.start;$('#f-end').value=b.end;
+  $('#f-team').value=b.team||'';$('#f-purpose').value=b.purpose||'';$('#f-attendees').value=b.attendees||'';$('#f-by').value=b.createdBy||store(NAME_KEY);
+  document.querySelector('input[name=use][value="'+(b.nbOnly?'nb':b.notebook?'both':'room')+'"]').checked=true;$('#f-slack').checked=true;syncUseUI();
+  $('#form-title').textContent='일정 수정';$('#submit').textContent='저장하기';$('#cancel-edit').hidden=false;
+  syncSlackUI();
+  setMsg($('#form-msg'),'','');updatePreview();
+  $('#form-card').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+/* ---------- 슬랙 공지 ---------- */
+function tryCopy(text){
+  try{
+    if(navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(text).then(function(){return true},function(){return false});
+  }catch(e){}
+  return Promise.resolve(false);
+}
+function openNotice(id,why,textOverride,change){
+  var b=state.bookings.find(function(x){return x.id===id});
+  state.noticeId=id;state.noticeChange=!!change;
+  $('#notice-text').value=textOverride||(b?buildNotice(b,false):'');
+  $('#notice-send').hidden=!state.cfg.slack;
+  $('#notice-done').hidden=!!state.cfg.slack;
+  $('#notice-help').textContent=state.cfg.slack?'"슬랙으로 보내기"를 누르면 #에스테이트-전체공지방에 자동으로 올라갑니다.':'공지문을 복사해 "슬랙 열기"로 #에스테이트-전체공지방에 붙여 넣고, 올렸으면 "올렸어요"를 눌러 주세요.';
+  setMsg($('#notice-msg'),why||'','');
+  $('#notice').hidden=false;
+  $('#notice').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+async function onNoticeCopy(){
+  var ta=$('#notice-text');
+  var ok=await tryCopy(ta.value);
+  if(ok)setMsg($('#notice-msg'),'복사했습니다. 슬랙에 붙여 넣어 주세요.','ok');
+  else{ta.focus();ta.select();setMsg($('#notice-msg'),'자동 복사가 되지 않았습니다. 선택된 글을 직접 복사해 주세요.','warn')}
+}
+async function onNoticeSend(){
+  var id=state.noticeId;if(!id)return;
+  var btn=$('#notice-send');btn.disabled=true;
+  try{
+    var r=await api('notify',{id:id,change:state.noticeChange});
+    if(r.slack.result==='sent'){upsertLocal(id,r.booking);renderAll();setMsg($('#notice-msg'),'슬랙 전체공지방에 올렸습니다.','ok')}
+    else setMsg($('#notice-msg'),(r.slack.message||'슬랙으로 보내지 못했습니다.')+' 공지문을 복사해 직접 올려 주세요.','warn');
+  }catch(e){setMsg($('#notice-msg'),'보내지 못했습니다. '+errText(e,''),'err')}
+  btn.disabled=false;
+}
+async function onNoticeDone(){
+  var id=state.noticeId;
+  if(id){try{var row=await api('mark',{id:id});upsertLocal(id,row);renderList()}catch(e){}}
+  $('#notice').hidden=true;
+}
+
+/* ---------- 저장 ---------- */
+async function onSubmit(ev){
+  ev.preventDefault();
+  if(state.busy)return;
+  var msg=$('#form-msg');setMsg(msg,'','');
+  var d=readForm(),err=validate(d);
+  if(err){setMsg(msg,err,'err');return}
+  if(!state.db){setMsg(msg,'서버에 연결되지 않아 등록할 수 없습니다. 새로고침해 주세요.','err');return}
+  var editing=state.editingId,wantSlack=$('#f-slack').checked,text=buildNotice(d,!!editing);
+  var copyP=(wantSlack&&!state.cfg.slack)?tryCopy(text):Promise.resolve(false);
+  store(NAME_KEY,d.createdBy);
+  state.busy=true;$('#submit').disabled=true;
+  var r;
+  try{
+    r=await api('save',{id:editing||'',booking:d,notify:wantSlack&&state.cfg.slack});
+  }catch(e){
+    setMsg(msg,(e.code==='CONFLICT'?'':'저장하지 못했습니다. ')+errText(e,'다시 시도해 주세요.'),'err');
+    state.busy=false;$('#submit').disabled=false;
+    if(e.code==='CONFLICT'||e.code==='NOTFOUND')refetch();
+    return;
+  }
+  upsertLocal(r.booking.id,r.booking);
+  var copied=await copyP;
+  resetForm(d.date);
+  select(d.date);
+  var t2,kind='ok';
+  if(r.slack&&r.slack.action==='updated'){
+    t2='저장했습니다. 슬랙 전체공지방의 기존 공지를 수정된 내용으로 고쳤습니다.';
+  }else if(!wantSlack){
+    t2='저장했습니다. 슬랙 공지는 목록의 "'+(state.cfg.slack?'공지 보내기':'공지문 복사')+'"에서 할 수 있습니다.';
+  }else if(state.cfg.slack){
+    if(r.slack.result==='sent')t2=editing?'저장했습니다. 슬랙 전체공지방에 변경 공지를 올렸습니다.':'등록했습니다. 슬랙 전체공지방에 공지를 올렸습니다.';
+    else{
+      openNotice(r.booking.id,(r.slack.message||'슬랙으로 보내지 못했습니다.')+' 공지문을 복사해 직접 올려 주세요.',r.notice,!!editing);
+      t2='저장했지만 슬랙 공지는 보내지 못했습니다. 아래 공지문을 확인해 주세요.';kind='warn';
+    }
+  }else{
+    openNotice(r.booking.id,copied?'공지문을 복사해 두었습니다. 슬랙을 열어 붙여 넣어 주세요.':'공지문을 복사하지 못했습니다. "복사"를 눌러 주세요.',r.notice,!!editing);
+    t2=copied?'저장했습니다. 공지문이 복사되었으니 슬랙에 붙여 넣어 주세요.':'저장했습니다. 아래 공지문을 복사해 슬랙에 올려 주세요.';
+  }
+  setMsg($('#form-msg'),t2,kind);
+  state.busy=false;$('#submit').disabled=false;
+}
+function showBanner(t){var b=$('#banner');b.textContent=t;b.classList.add('show')}
+
+/* ---------- 연결 ---------- */
+function showLock(wrong){
+  $('#lock').hidden=false;
+  $('#lock-msg').textContent=wrong?'비밀번호가 맞지 않습니다.':'';
+  $('#lock-pass').value='';
+  $('#lock-pass').focus();
+}
+async function connect(){
+  try{
+    var r=await api('list');
+    state.cfg=r.config||state.cfg;state.db=true;$('#lock').hidden=true;
+    $('#banner').classList.remove('show');
+    syncSlackUI();setBookings(r.bookings);
+    if(!state.timer){
+      state.timer=setInterval(refetch,30000);
+      document.addEventListener('visibilitychange',function(){if(!document.hidden)refetch()});
+    }
+  }catch(e){
+    if(e.code==='AUTH')showLock(!!store(PASS_KEY));
+    else showBanner('일정을 불러오지 못했습니다. '+errText(e,'')+' 새로고침해 주세요.');
+  }
+}
+function init(){
+  state.date=todayStr();state.monthStart=monthFirst(state.date);
+  renderAll();resetForm(state.date);
+  $('#prev').onclick=function(){step(-1)};
+  $('#next').onclick=function(){step(1)};
+  $('#today').onclick=goToday;
+  $('#pick-date').onchange=function(e){if(e.target.value)select(e.target.value)};
+  $('#tab-day').onclick=function(){setView('day')};
+  $('#tab-month').onclick=function(){setView('month')};
+  $('#go-month').onclick=function(){setView(state.view==='month'?'day':'month');$('#tab-day').scrollIntoView({behavior:'smooth',block:'nearest'})};
+  $('#go-form').onclick=function(){$('#form-card').scrollIntoView({behavior:'smooth',block:'start'});$('#f-purpose').focus({preventScroll:true})};
+  $('#bk-form').addEventListener('submit',onSubmit);
+  $('#bk-form').addEventListener('input',updatePreview);
+  $('#bk-form').addEventListener('change',function(){syncUseUI();updatePreview()});
+  $('#cancel-edit').onclick=function(){resetForm(state.date);setMsg($('#form-msg'),'','')};
+  $('#notice-copy').onclick=onNoticeCopy;
+  $('#notice-done').onclick=onNoticeDone;
+  $('#notice-send').onclick=onNoticeSend;
+  $('#notice-close').onclick=function(){$('#notice').hidden=true};
+  $('#toast-x').onclick=function(){$('#toast').hidden=true};
+  $('#detail').addEventListener('click',function(e){if(e.target===$('#detail'))closeDetail()});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&state.detailId)closeDetail()});
+  setInterval(function(){renderStatus();if(state.view==='day')renderTimeline()},60000);
+
+  $('#lock-form').addEventListener('submit',function(e){e.preventDefault();store(PASS_KEY,$('#lock-pass').value);connect()});
+  syncSlackUI();
+  connect();
+}
+init();
+})();
+</script>
+</body>
+</html>
